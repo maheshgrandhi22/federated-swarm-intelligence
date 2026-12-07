@@ -1,4 +1,4 @@
-﻿import copy
+import copy
 
 from src.clients.edge_client import EdgeClient
 from src.clients.data_generator import generate_non_iid_data
@@ -37,6 +37,12 @@ class FederatedCoordinator:
         client_models = []
         sample_counts = []
         training_results = []
+
+        # Broadcast the current global model before local training.
+        global_weights = self.global_model.state_dict()
+
+        for client in self.clients:
+            client.model.load_state_dict(global_weights)
 
         for index, client in enumerate(self.clients):
             features, labels = generate_non_iid_data(
