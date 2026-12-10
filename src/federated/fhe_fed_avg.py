@@ -1,16 +1,34 @@
-import torch
+﻿import torch
 from numbers import Integral
 
-from src.security.fhe_encryption import FHEEncryption
+from src.security.fhe_encryption import (
+    FHEKeyOwner,
+    FHEPublicKeyClient,
+    FHECiphertextAggregator
+)
 
 
 class EncryptedFederatedAveraging:
     """
-    Sample-weighted aggregation of encrypted model parameters.
+    Orchestrates sample-weighted encrypted FedAvg.
+
+    Cryptographic responsibilities are delegated to separate components:
+    - FHEPublicKeyClient encrypts weighted updates.
+    - FHECiphertextAggregator adds ciphertexts.
+    - FHEKeyOwner decrypts the final aggregate.
+
+    This is component-level separation within one Python process.
     """
 
     def __init__(self):
-        self.fhe = FHEEncryption()
+        self.key_owner = FHEKeyOwner()
+
+        public_context = self.key_owner.export_public_context()
+
+        self.client = FHEPublicKeyClient(public_context)
+        self.ciphertext_aggregator = FHECiphertextAggregator(
+            public_context
+        )
 
     def aggregate(self, client_models, sample_counts):
         if not client_models:
@@ -79,15 +97,18 @@ class EncryptedFederatedAveraging:
             weighted_update = flattened * (count / total_samples)
 
             encrypted_updates.append(
-                self.fhe.encrypt_weights(weighted_update.tolist())
+                self.client.encrypt_weights(
+                    weighted_update.tolist()
+                )
             )
 
-        encrypted_sum = encrypted_updates[0]
+        encrypted_sum = self.ciphertext_aggregator.aggregate(
+            encrypted_updates
+        )
 
-        for update in encrypted_updates[1:]:
-            encrypted_sum += update
-
-        decrypted_weights = self.fhe.decrypt_weights(encrypted_sum)
+        decrypted_weights = self.key_owner.decrypt_weights(
+            encrypted_sum
+        )
 
         if len(decrypted_weights) != expected_parameters:
             raise ValueError(
@@ -119,6 +140,8 @@ if __name__ == "__main__":
     from src.models.neural_network import EdgeNeuralNetwork
     from src.federated.fed_avg import FederatedAveraging
 
+    torch.manual_seed(42)
+
     clients = [
         EdgeNeuralNetwork(),
         EdgeNeuralNetwork(),
@@ -144,12 +167,19 @@ if __name__ == "__main__":
         for key in plaintext_result
     ]
 
-    print("ENCRYPTED MODEL WEIGHT AGGREGATION TEST")
+    print("SEPARATED-COMPONENT ENCRYPTED FEDAVG TEST")
     print("Participating clients:", len(clients))
     print("Total samples:", sum(sample_counts))
     print("Model parameters:", sum(
         tensor.numel() for tensor in encrypted_result.values()
     ))
+    print(
+        "Client has secret key:",
+        encrypted_aggregator.client._context.has_secret_key()
+    )
+    print(
+        "Ciphertext aggregator has secret key:",
+        encrypted_aggregator.ciphertext_aggregator._context.has_secret_key()
+    )
     print("Encrypted aggregation completed:", True)
     print("Maximum parameter difference:", max(differences))
-    print("MODEL WEIGHT TEST COMPLETED")

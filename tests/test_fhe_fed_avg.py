@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch
 
 import torch
@@ -108,7 +108,7 @@ class TestEncryptedFederatedAveraging(unittest.TestCase):
         clients = [EdgeNeuralNetwork()]
 
         with patch.object(
-            self.aggregator.fhe,
+            self.aggregator.key_owner,
             "decrypt_weights",
             return_value=[0.0]
         ):
@@ -139,6 +139,43 @@ class TestEncryptedFederatedAveraging(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.aggregator.aggregate(clients, [100, True])
 
+
+    def test_client_and_aggregator_have_no_secret_key(self):
+        self.assertFalse(
+            self.aggregator.client._context.has_secret_key()
+        )
+        self.assertFalse(
+            self.aggregator.ciphertext_aggregator._context.has_secret_key()
+        )
+
+    def test_ciphertext_aggregator_has_no_decryption_method(self):
+        self.assertFalse(
+            hasattr(self.aggregator.ciphertext_aggregator, "decrypt_weights")
+        )
+
+    def test_client_returns_serialized_ciphertext(self):
+        encrypted = self.aggregator.client.encrypt_weights(
+            [0.25, 0.5, 0.75]
+        )
+
+        self.assertIsInstance(encrypted, bytes)
+
+    def test_key_owner_decrypts_aggregated_ciphertext(self):
+        updates = [
+            self.aggregator.client.encrypt_weights([0.2, 0.4]),
+            self.aggregator.client.encrypt_weights([0.4, 0.6]),
+        ]
+
+        encrypted_sum = self.aggregator.ciphertext_aggregator.aggregate(
+            updates
+        )
+
+        decrypted = self.aggregator.key_owner.decrypt_weights(
+            encrypted_sum
+        )
+
+        self.assertAlmostEqual(decrypted[0], 0.6, places=4)
+        self.assertAlmostEqual(decrypted[1], 1.0, places=4)
+
 if __name__ == "__main__":
     unittest.main()
-

@@ -1,0 +1,130 @@
+﻿import json
+import math
+import subprocess
+
+from src.federated.model_protocol import (
+    encode_state_dict,
+    decode_state_dict
+)
+
+
+class DockerWorkerRunner:
+    """
+    Executes isolated Docker edge workers and exchanges model states
+    through standard input and standard output.
+    """
+
+    def __init__(self, compose_file="compose.yaml", timeout=600):
+        self.compose_file = compose_file
+        self.timeout = timeout
+
+    def run_worker(self, client_index, global_state, epochs=2):
+        if isinstance(client_index, bool) or not isinstance(client_index, int):
+            raise ValueError("Client index must be an integer.")
+
+        if not 0 <= client_index < 3:
+            raise ValueError(
+                "Client index must be between 0 and 2 for the configured workers."
+            )
+
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
+            raise ValueError("Epochs must be a positive integer.")
+
+        client_id = f"edge-{client_index:03d}"
+        service_name = f"edge-client-{client_index + 1}"
+
+        request = {
+            "protocol_version": 1,
+            "epochs": epochs,
+            "global_state": encode_state_dict(global_state)
+        }
+
+        command = [
+            "docker", "compose",
+            "-f", self.compose_file,
+            "run", "--rm", "-T", "--no-deps",
+            "-e", f"CLIENT_ID={client_index}",
+            "-e", f"LOCAL_EPOCHS={epochs}",
+            service_name,
+            "python", "-m", "src.clients.docker_worker"
+        ]
+
+        try:
+            completed = subprocess.run(
+                command,
+                input=json.dumps(request),
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                check=False
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"Docker worker {client_id} timed out."
+            ) from exc
+        except OSError as exc:
+            raise RuntimeError(
+                "Could not execute Docker Compose."
+            ) from exc
+
+        if completed.returncode != 0:
+            raise RuntimeError(
+                f"Docker worker {client_id} failed: "
+                f"{completed.stderr.strip()}"
+            )
+
+        try:
+            response = json.loads(completed.stdout)
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise ValueError(
+                f"Docker worker {client_id} returned invalid JSON."
+            ) from exc
+
+        if not isinstance(response, dict):
+            raise ValueError("Worker response must be a JSON object.")
+
+        if response.get("protocol_version") != 1:
+            raise ValueError("Unsupported worker response protocol.")
+
+        if response.get("client_id") != client_id:
+            raise ValueError("Worker returned an unexpected client ID.")
+
+        samples = response.get("samples")
+        if isinstance(samples, bool) or not isinstance(samples, int) or samples <= 0:
+            raise ValueError("Worker returned an invalid sample count.")
+
+        average_loss = response.get("average_loss")
+        if (
+            isinstance(average_loss, bool)
+            or not isinstance(average_loss, (int, float))
+            or not math.isfinite(average_loss)
+        ):
+            raise ValueError("Worker returned an invalid training loss.")
+
+        if response.get("epochs") != epochs:
+            raise ValueError("Worker returned an unexpected epoch count.")
+
+        class_0 = response.get("class_0")
+        class_1 = response.get("class_1")
+
+        for label, count in (("class_0", class_0), ("class_1", class_1)):
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise ValueError(f"Worker returned an invalid {label} count.")
+
+        if class_0 + class_1 != samples:
+            raise ValueError("Worker class counts do not match its sample count.")
+
+        updated_state = decode_state_dict(
+            response.get("global_state"),
+            global_state
+        )
+
+        return {
+            "client_id": client_id,
+            "samples": samples,
+            "average_loss": float(average_loss),
+            "epochs": epochs,
+            "class_0": class_0,
+            "class_1": class_1,
+            "model_state": updated_state
+        }

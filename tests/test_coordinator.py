@@ -91,5 +91,86 @@ class TestFederatedCoordinator(unittest.TestCase):
             FederatedCoordinator(aggregation_mode="invalid")
 
 
+    def test_docker_round_uses_three_workers(self):
+        coordinator = FederatedCoordinator(
+            num_clients=3,
+            aggregation_mode="plaintext",
+            execution_backend="docker"
+        )
+
+        initial_state = {
+            name: tensor.detach().clone()
+            for name, tensor in coordinator.global_model.state_dict().items()
+        }
+
+        def fake_worker(client_index, global_state, epochs):
+            return {
+                "client_id": f"edge-{client_index:03d}",
+                "samples": 100,
+                "average_loss": 0.5 + client_index * 0.1,
+                "epochs": epochs,
+                "class_0": [100, 0, 49][client_index],
+                "class_1": [0, 100, 51][client_index],
+                "model_state": {
+                    name: tensor.detach().clone()
+                    for name, tensor in global_state.items()
+                }
+            }
+
+        with patch.object(
+            coordinator.docker_worker_runner,
+            "run_worker",
+            side_effect=fake_worker
+        ) as worker:
+            result = coordinator.run_round(1, epochs=2)
+
+        self.assertEqual(worker.call_count, 3)
+        self.assertEqual(result["execution_backend"], "docker")
+        self.assertEqual(result["aggregation_mode"], "plaintext")
+        self.assertEqual(result["participating_clients"], 3)
+        self.assertEqual(result["total_samples"], 300)
+        self.assertEqual(len(result["client_results"]), 3)
+
+        self.assertEqual(
+            [item["class_0"] for item in result["client_results"]],
+            [100, 0, 49]
+        )
+        self.assertEqual(
+            [item["class_1"] for item in result["client_results"]],
+            [0, 100, 51]
+        )
+
+        for name, tensor in initial_state.items():
+            difference = (
+                coordinator.global_model.state_dict()[name] - tensor
+            ).abs().max().item()
+
+            self.assertLessEqual(
+                difference,
+                1e-6,
+                f"Unexpected model-weight difference for {name}: {difference}"
+            )
+    def test_docker_backend_rejects_encrypted_mode(self):
+        with self.assertRaises(ValueError):
+            FederatedCoordinator(
+                num_clients=3,
+                aggregation_mode="encrypted",
+                execution_backend="docker"
+            )
+
+    def test_docker_backend_requires_three_clients(self):
+        with self.assertRaises(ValueError):
+            FederatedCoordinator(
+                num_clients=2,
+                execution_backend="docker"
+            )
+
+    def test_invalid_execution_backend(self):
+        with self.assertRaises(ValueError):
+            FederatedCoordinator(
+                execution_backend="invalid"
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
