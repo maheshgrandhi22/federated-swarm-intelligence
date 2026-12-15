@@ -23,16 +23,16 @@ class DockerWorkerRunner:
         if isinstance(client_index, bool) or not isinstance(client_index, int):
             raise ValueError("Client index must be an integer.")
 
-        if not 0 <= client_index < 3:
+        if client_index < 0:
             raise ValueError(
-                "Client index must be between 0 and 2 for the configured workers."
+                "Client index must be non-negative."
             )
 
         if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
             raise ValueError("Epochs must be a positive integer.")
 
         client_id = f"edge-{client_index:03d}"
-        service_name = f"edge-client-{client_index + 1}"
+        service_name = f"edge-client-{(client_index % 3) + 1}"
 
         request = {
             "protocol_version": 1,

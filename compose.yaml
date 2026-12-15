@@ -4,8 +4,6 @@
     environment:
       CLIENT_ID: "0"
       LOCAL_EPOCHS: "2"
-    volumes:
-      - edge1-output:/app/output
     read_only: true
     tmpfs:
       - /tmp
@@ -22,8 +20,6 @@
     environment:
       CLIENT_ID: "1"
       LOCAL_EPOCHS: "2"
-    volumes:
-      - edge2-output:/app/output
     read_only: true
     tmpfs:
       - /tmp
@@ -40,8 +36,6 @@
     environment:
       CLIENT_ID: "2"
       LOCAL_EPOCHS: "2"
-    volumes:
-      - edge3-output:/app/output
     read_only: true
     tmpfs:
       - /tmp
@@ -52,8 +46,3 @@
       - no-new-privileges:true
     pids_limit: 64
     mem_limit: 1g
-
-volumes:
-  edge1-output:
-  edge2-output:
-  edge3-output:

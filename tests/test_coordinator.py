@@ -211,12 +211,59 @@ class TestFederatedCoordinator(unittest.TestCase):
                 )
             )
 
-    def test_docker_backend_requires_three_clients(self):
+    def test_docker_backend_requires_at_least_three_clients(self):
         with self.assertRaises(ValueError):
             FederatedCoordinator(
                 num_clients=2,
                 execution_backend="docker"
             )
+
+    def test_docker_round_with_100_clients(self):
+        coordinator = FederatedCoordinator(
+            num_clients=100,
+            aggregation_mode="plaintext",
+            execution_backend="docker"
+        )
+
+        def fake_worker(client_index, global_state, epochs):
+            return {
+                "client_id": f"edge-{client_index:03d}",
+                "samples": 100,
+                "average_loss": 0.5,
+                "epochs": epochs,
+                "class_0": 50,
+                "class_1": 50,
+                "model_state": {
+                    name: tensor.detach().clone()
+                    for name, tensor in global_state.items()
+                }
+            }
+
+        with patch.object(
+            coordinator.docker_worker_runner,
+            "run_worker",
+            side_effect=fake_worker
+        ) as worker:
+            result = coordinator.run_round(1, epochs=1)
+
+        self.assertEqual(worker.call_count, 100)
+        self.assertEqual(result["participating_clients"], 100)
+        self.assertEqual(result["total_samples"], 10000)
+
+        ids = [
+            item["client_id"]
+            for item in result["client_results"]
+        ]
+
+        self.assertEqual(len(set(ids)), 100)
+
+
+    def test_invalid_client_counts(self):
+        for value in (0, -1, True, 2.5):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    FederatedCoordinator(num_clients=value)
+
 
     def test_invalid_execution_backend(self):
         with self.assertRaises(ValueError):

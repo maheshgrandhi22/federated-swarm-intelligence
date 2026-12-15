@@ -26,9 +26,14 @@ class FederatedCoordinator:
                 "execution_backend must be 'in_process' or 'docker'."
             )
 
-        if execution_backend == "docker" and num_clients != 3:
+        if type(num_clients) is not int or num_clients < 1:
             raise ValueError(
-                "Docker execution currently supports exactly 3 clients."
+                "Number of clients must be a positive integer."
+            )
+
+        if execution_backend == "docker" and num_clients < 3:
+            raise ValueError(
+                "Docker execution requires at least 3 clients."
             )
 
         self.aggregation_mode = aggregation_mode
