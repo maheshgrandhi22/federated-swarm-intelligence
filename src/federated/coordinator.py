@@ -30,11 +30,6 @@ class FederatedCoordinator:
                 "Docker execution currently supports exactly 3 clients."
             )
 
-        if execution_backend == "docker" and aggregation_mode == "encrypted":
-            raise ValueError(
-                "Docker execution currently supports plaintext aggregation only."
-            )
-
         self.aggregation_mode = aggregation_mode
         self.execution_backend = execution_backend
 
@@ -65,6 +60,7 @@ class FederatedCoordinator:
         client_models = []
         sample_counts = []
         training_results = []
+        encrypted_updates = []
 
         # Broadcast the current global model before local training.
         global_weights = self.global_model.state_dict()
@@ -74,6 +70,28 @@ class FederatedCoordinator:
 
         if self.execution_backend == "docker":
             for index, client in enumerate(self.clients):
+                if self.aggregation_mode == "encrypted":
+                    worker_result = self.docker_worker_runner.run_worker(
+                        client_index=index,
+                        global_state=global_weights,
+                        epochs=epochs,
+                        public_context=self.encrypted_aggregator.key_owner.export_public_context()
+                    )
+
+                    encrypted_updates.append(
+                        worker_result["encrypted_update"]
+                    )
+
+                    sample_counts.append(worker_result["samples"])
+
+                    training_results.append({
+                        "client_id": worker_result["client_id"],
+                        "samples": worker_result["samples"],
+                        "epochs": worker_result["epochs"]
+                    })
+
+                    continue
+
                 worker_result = self.docker_worker_runner.run_worker(
                     client_index=index,
                     global_state=global_weights,
@@ -110,7 +128,17 @@ class FederatedCoordinator:
                 sample_counts.append(result["samples"])
                 training_results.append(result)
 
-        if self.aggregation_mode == "encrypted":
+        if (
+            self.aggregation_mode == "encrypted"
+            and self.execution_backend == "docker"
+        ):
+            global_weights = self.encrypted_aggregator.aggregate_ciphertexts(
+                encrypted_updates,
+                sample_counts,
+                global_weights
+            )
+
+        elif self.aggregation_mode == "encrypted":
             global_weights = self.encrypted_aggregator.aggregate(
                 client_models, sample_counts
             )

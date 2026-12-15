@@ -136,6 +136,65 @@ class EncryptedFederatedAveraging:
         return result
 
 
+    def aggregate_ciphertexts(
+        self, encrypted_updates, sample_counts, template
+    ):
+        if not encrypted_updates:
+            raise ValueError("No encrypted updates provided.")
+
+        if len(encrypted_updates) != len(sample_counts):
+            raise ValueError("Updates and sample counts must match.")
+
+        if any(
+            isinstance(count, bool)
+            or not isinstance(count, Integral)
+            or count <= 0
+            for count in sample_counts
+        ):
+            raise ValueError("Invalid sample counts.")
+
+        if not template:
+            raise ValueError("Empty model template.")
+
+        encrypted_average = (
+            self.ciphertext_aggregator.average_weighted(
+                encrypted_updates,
+                int(sum(sample_counts))
+            )
+        )
+
+        values = self.key_owner.decrypt_weights(
+            encrypted_average
+        )
+
+        expected = sum(
+            tensor.numel() for tensor in template.values()
+        )
+
+        if len(values) != expected:
+            raise ValueError("Incorrect decrypted parameter count.")
+
+        result = {}
+        offset = 0
+
+        for name, tensor in template.items():
+            count = tensor.numel()
+
+            parameter = torch.tensor(
+                values[offset:offset + count],
+                dtype=tensor.dtype,
+                device=tensor.device
+            ).reshape(tensor.shape)
+
+            if not torch.isfinite(parameter).all().item():
+                raise ValueError("Non-finite aggregated parameters.")
+
+            result[name] = parameter
+            offset += count
+
+        return result
+
+
 if __name__ == "__main__":
     from src.models.neural_network import EdgeNeuralNetwork
     from src.federated.fed_avg import FederatedAveraging

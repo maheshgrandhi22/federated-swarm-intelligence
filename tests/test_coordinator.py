@@ -150,12 +150,65 @@ class TestFederatedCoordinator(unittest.TestCase):
                 1e-6,
                 f"Unexpected model-weight difference for {name}: {difference}"
             )
-    def test_docker_backend_rejects_encrypted_mode(self):
-        with self.assertRaises(ValueError):
-            FederatedCoordinator(
-                num_clients=3,
-                aggregation_mode="encrypted",
-                execution_backend="docker"
+    def test_encrypted_docker_round(self):
+        import torch
+
+        coordinator = FederatedCoordinator(
+            num_clients=3,
+            aggregation_mode="encrypted",
+            execution_backend="docker"
+        )
+
+        def fake_worker(
+            client_index, global_state, epochs, public_context
+        ):
+            from src.security.fhe_encryption import FHEPublicKeyClient
+
+            samples = 100 * (client_index + 1)
+            parameters = sum(
+                tensor.numel()
+                for tensor in global_state.values()
+            )
+
+            encryptor = FHEPublicKeyClient(public_context)
+
+            ciphertext = encryptor.encrypt_weights(
+                [float(samples * (client_index + 1))] * parameters
+            )
+
+            return {
+                "client_id": f"edge-{client_index:03d}",
+                "samples": samples,
+                "epochs": epochs,
+                "encrypted_update": ciphertext
+            }
+
+        with patch.object(
+            coordinator.docker_worker_runner,
+            "run_worker",
+            side_effect=fake_worker
+        ) as worker:
+            result = coordinator.run_round(1, epochs=1)
+
+        self.assertEqual(worker.call_count, 3)
+        self.assertEqual(result["aggregation_mode"], "encrypted")
+        self.assertEqual(result["execution_backend"], "docker")
+        self.assertEqual(result["total_samples"], 600)
+
+        for item in result["client_results"]:
+            self.assertNotIn("model_state", item)
+            self.assertNotIn("encrypted_update", item)
+
+        expected = 1400.0 / 600.0
+
+        for tensor in coordinator.global_model.state_dict().values():
+            self.assertTrue(
+                torch.allclose(
+                    tensor,
+                    torch.full_like(tensor, expected),
+                    atol=1e-5,
+                    rtol=1e-5
+                )
             )
 
     def test_docker_backend_requires_three_clients(self):

@@ -108,6 +108,22 @@ class FHECiphertextAggregator:
         return aggregated.serialize()
 
 
+    def average_weighted(self, encrypted_updates, total_samples):
+        if type(total_samples) is not int or total_samples <= 0:
+            raise ValueError("Invalid total sample count.")
+
+        encrypted_sum = self.aggregate(encrypted_updates)
+
+        vector = ts.ckks_vector_from(
+            self._context,
+            encrypted_sum
+        )
+
+        average = vector * (1.0 / total_samples)
+
+        return average.serialize()
+
+
 class FHEEncryption:
     """
     Compatibility facade for the original single-process demonstration.

@@ -2,3 +2,4 @@
 --extra-index-url https://pypi.org/simple
 torch==2.15.0
 numpy==2.5.5
+tenseal==0.3.18

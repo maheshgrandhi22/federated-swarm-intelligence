@@ -1,4 +1,5 @@
-﻿import json
+import base64
+import json
 import os
 import sys
 
@@ -57,6 +58,49 @@ def main():
         labels,
         epochs=requested_epochs
     )
+
+    mode = request.get("aggregation_mode", "plaintext")
+
+    if mode not in ("plaintext", "encrypted"):
+        raise ValueError("Unsupported aggregation mode.")
+
+    if mode == "encrypted":
+        from src.security.fhe_encryption import FHEPublicKeyClient
+
+        public_context = base64.b64decode(
+            request["public_context"],
+            validate=True
+        )
+
+        encryptor = FHEPublicKeyClient(public_context)
+
+        flattened = torch.cat([
+            tensor.detach().cpu().reshape(-1).float()
+            for tensor in client.model.state_dict().values()
+        ])
+
+        weighted = flattened * result["samples"]
+
+        if not torch.isfinite(weighted).all().item():
+            raise ValueError("Non-finite weighted model parameters.")
+
+        ciphertext = encryptor.encrypt_weights(
+            weighted.tolist()
+        )
+
+        response = {
+            "protocol_version": 1,
+            "client_id": result["client_id"],
+            "samples": result["samples"],
+            "epochs": requested_epochs,
+            "encrypted_update": base64.b64encode(
+                ciphertext
+            ).decode("ascii")
+        }
+
+        sys.stdout.write(json.dumps(response))
+        sys.stdout.flush()
+        return
 
     response = {
         "protocol_version": 1,

@@ -1,4 +1,5 @@
-﻿import json
+﻿import base64
+import json
 import math
 import subprocess
 
@@ -18,7 +19,7 @@ class DockerWorkerRunner:
         self.compose_file = compose_file
         self.timeout = timeout
 
-    def run_worker(self, client_index, global_state, epochs=2):
+    def run_worker(self, client_index, global_state, epochs=2, public_context=None):
         if isinstance(client_index, bool) or not isinstance(client_index, int):
             raise ValueError("Client index must be an integer.")
 
@@ -38,6 +39,15 @@ class DockerWorkerRunner:
             "epochs": epochs,
             "global_state": encode_state_dict(global_state)
         }
+
+        if public_context is not None:
+            if not isinstance(public_context, bytes) or not public_context:
+                raise ValueError("Invalid public encryption context.")
+
+            request["aggregation_mode"] = "encrypted"
+            request["public_context"] = base64.b64encode(
+                public_context
+            ).decode("ascii")
 
         command = [
             "docker", "compose",
@@ -92,6 +102,38 @@ class DockerWorkerRunner:
         samples = response.get("samples")
         if isinstance(samples, bool) or not isinstance(samples, int) or samples <= 0:
             raise ValueError("Worker returned an invalid sample count.")
+
+        if public_context is not None:
+            expected_fields = {
+                "protocol_version",
+                "client_id",
+                "samples",
+                "epochs",
+                "encrypted_update"
+            }
+
+            if set(response) != expected_fields:
+                raise ValueError("Unexpected encrypted worker fields.")
+
+            if type(response.get("epochs")) is not int or response["epochs"] != epochs:
+                raise ValueError("Invalid encrypted worker epoch count.")
+
+            encoded = response["encrypted_update"]
+
+            if not isinstance(encoded, str):
+                raise ValueError("Invalid ciphertext encoding.")
+
+            ciphertext = base64.b64decode(encoded, validate=True)
+
+            if not ciphertext:
+                raise ValueError("Empty encrypted update.")
+
+            return {
+                "client_id": client_id,
+                "samples": samples,
+                "epochs": epochs,
+                "encrypted_update": ciphertext
+            }
 
         average_loss = response.get("average_loss")
         if (
