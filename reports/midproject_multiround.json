@@ -1,0 +1,34 @@
+{
+  "experiment": "Multi-round encrypted Docker training",
+  "commit": "631521e51aab815968aede4467e09ca800c9f606",
+  "aggregation_mode": "encrypted",
+  "execution_backend": "docker",
+  "clients": 5,
+  "epochs_per_round": 2,
+  "rounds": [
+    {
+      "round": 1,
+      "clients": 5,
+      "samples": 500,
+      "accuracy": 0.625,
+      "test_loss": 0.6387683749198914,
+      "elapsed_seconds": 57.42
+    },
+    {
+      "round": 2,
+      "clients": 5,
+      "samples": 500,
+      "accuracy": 0.6549999713897705,
+      "test_loss": 0.6129356622695923,
+      "elapsed_seconds": 66.43
+    },
+    {
+      "round": 3,
+      "clients": 5,
+      "samples": 500,
+      "accuracy": 0.6949999928474426,
+      "test_loss": 0.5863057971000671,
+      "elapsed_seconds": 56.37
+    }
+  ]
+}

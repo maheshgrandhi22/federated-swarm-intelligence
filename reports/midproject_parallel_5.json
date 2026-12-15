@@ -1,0 +1,22 @@
+{
+  "commit": "631521e51aab815968aede4467e09ca800c9f606",
+  "execution_backend": "docker",
+  "aggregation_mode": "encrypted",
+  "execution_strategy": "bounded_parallel",
+  "configured_worker_limit": 2,
+  "participating_clients": 5,
+  "unique_clients": 5,
+  "total_samples": 500,
+  "accuracy": 0.6100000143051147,
+  "test_loss": 0.651390552520752,
+  "elapsed_seconds": 72.09,
+  "individual_plaintext_weights_received": false,
+  "progress_log": "reports\\scale_progress_5_20261215-160654.jsonl",
+  "client_ids": [
+    "edge-000",
+    "edge-001",
+    "edge-002",
+    "edge-003",
+    "edge-004"
+  ]
+}

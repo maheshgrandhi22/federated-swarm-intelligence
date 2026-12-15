@@ -1,0 +1,5 @@
+{"client_id": "edge-000", "completed": 1, "total_clients": 5, "samples": 100, "elapsed_seconds": 35.37}
+{"client_id": "edge-001", "completed": 2, "total_clients": 5, "samples": 100, "elapsed_seconds": 35.37}
+{"client_id": "edge-002", "completed": 3, "total_clients": 5, "samples": 100, "elapsed_seconds": 60.53}
+{"client_id": "edge-003", "completed": 4, "total_clients": 5, "samples": 100, "elapsed_seconds": 60.53}
+{"client_id": "edge-004", "completed": 5, "total_clients": 5, "samples": 100, "elapsed_seconds": 71.79}

@@ -1,0 +1,14 @@
+{
+  "experiment": "Large-scale encrypted federated simulation",
+  "commit": "631521e51aab815968aede4467e09ca800c9f606",
+  "execution_backend": "in_process",
+  "aggregation_mode": "encrypted",
+  "participating_clients": 200,
+  "unique_clients": 200,
+  "total_samples": 20000,
+  "accuracy": 0.6150000095367432,
+  "test_loss": 0.651893138885498,
+  "elapsed_seconds": 18.23,
+  "docker_isolation": false,
+  "process_level_key_isolation": false
+}

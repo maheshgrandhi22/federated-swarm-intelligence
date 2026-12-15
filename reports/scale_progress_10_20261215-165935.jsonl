@@ -1,0 +1,10 @@
+{"client_id": "edge-000", "completed": 1, "total_clients": 10, "samples": 100, "elapsed_seconds": 44.06}
+{"client_id": "edge-001", "completed": 2, "total_clients": 10, "samples": 100, "elapsed_seconds": 68.74}
+{"client_id": "edge-002", "completed": 3, "total_clients": 10, "samples": 100, "elapsed_seconds": 88.93}
+{"client_id": "edge-003", "completed": 4, "total_clients": 10, "samples": 100, "elapsed_seconds": 108.17}
+{"client_id": "edge-004", "completed": 5, "total_clients": 10, "samples": 100, "elapsed_seconds": 124.6}
+{"client_id": "edge-005", "completed": 6, "total_clients": 10, "samples": 100, "elapsed_seconds": 143.99}
+{"client_id": "edge-006", "completed": 7, "total_clients": 10, "samples": 100, "elapsed_seconds": 161.22}
+{"client_id": "edge-007", "completed": 8, "total_clients": 10, "samples": 100, "elapsed_seconds": 181.25}
+{"client_id": "edge-008", "completed": 9, "total_clients": 10, "samples": 100, "elapsed_seconds": 199.56}
+{"client_id": "edge-009", "completed": 10, "total_clients": 10, "samples": 100, "elapsed_seconds": 216.6}
