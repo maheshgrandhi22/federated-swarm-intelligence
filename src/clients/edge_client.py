@@ -3,10 +3,28 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from src.models.neural_network import EdgeNeuralNetwork
+from src.optimization.gradient_optimizer import (
+    optimize_gradients,
+    validate_compression
+)
 
 
 class EdgeClient:
-    def __init__(self, client_id, input_size=10, output_size=2, learning_rate=0.01):
+    def __init__(
+        self,
+        client_id,
+        input_size=10,
+        output_size=2,
+        learning_rate=0.01,
+        quantization_bits=None,
+        keep_ratio=1.0
+    ):
+        validate_compression(
+            quantization_bits, keep_ratio
+        )
+
+        self.quantization_bits = quantization_bits
+        self.keep_ratio = keep_ratio
         self.client_id = client_id
         self.model = EdgeNeuralNetwork(input_size=input_size, output_size=output_size)
         self.optimizer = torch.optim.SGD(self.model.parameters(), lr=learning_rate)
@@ -25,6 +43,16 @@ class EdgeClient:
                 predictions = self.model(batch_features)
                 loss = self.criterion(predictions, batch_labels)
                 loss.backward()
+
+                if (
+                    self.quantization_bits is not None
+                    or self.keep_ratio < 1.0
+                ):
+                    optimize_gradients(
+                        self.model.parameters(),
+                        bits=self.quantization_bits,
+                        keep_ratio=self.keep_ratio
+                    )
                 self.optimizer.step()
                 total_loss += loss.item()
 

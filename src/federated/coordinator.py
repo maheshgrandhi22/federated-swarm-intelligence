@@ -2,6 +2,7 @@
 import copy
 
 from src.clients.edge_client import EdgeClient
+from src.optimization.gradient_optimizer import validate_compression
 from src.clients.data_generator import generate_non_iid_data
 from src.federated.fed_avg import FederatedAveraging
 from src.federated.fhe_fed_avg import EncryptedFederatedAveraging
@@ -14,7 +15,9 @@ class FederatedCoordinator:
         self,
         num_clients=3,
         aggregation_mode="plaintext",
-        execution_backend="in_process"
+        execution_backend="in_process",
+        quantization_bits=None,
+        keep_ratio=1.0
     ):
         if aggregation_mode not in ("plaintext", "encrypted"):
             raise ValueError(
@@ -36,6 +39,13 @@ class FederatedCoordinator:
                 "Docker execution requires at least 3 clients."
             )
 
+        validate_compression(
+            quantization_bits, keep_ratio
+        )
+
+        self.quantization_bits = quantization_bits
+        self.keep_ratio = keep_ratio
+
         self.aggregation_mode = aggregation_mode
         self.execution_backend = execution_backend
 
@@ -43,6 +53,10 @@ class FederatedCoordinator:
             EdgeClient(client_id=f"edge-{i+1:03d}")
             for i in range(num_clients)
         ]
+
+        for client in self.clients:
+            client.quantization_bits = quantization_bits
+            client.keep_ratio = keep_ratio
 
         self.global_model = copy.deepcopy(self.clients[0].model)
 
@@ -60,7 +74,10 @@ class FederatedCoordinator:
         )
 
         self.docker_worker_runner = (
-            DockerWorkerRunner()
+            DockerWorkerRunner(
+                quantization_bits=quantization_bits,
+                keep_ratio=keep_ratio
+            )
             if execution_backend == "docker"
             else None
         )

@@ -38,7 +38,11 @@ def main():
 
     torch.set_num_threads(1)
 
-    client = EdgeClient(client_id=f"edge-{client_id:03d}")
+    client = EdgeClient(
+        client_id=f"edge-{client_id:03d}",
+        quantization_bits=request.get("quantization_bits"),
+        keep_ratio=request.get("keep_ratio", 1.0)
+    )
 
     global_state = decode_state_dict(
         request.get("global_state"),

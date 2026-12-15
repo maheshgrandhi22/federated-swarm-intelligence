@@ -3,6 +3,8 @@ import json
 import math
 import subprocess
 
+from src.optimization.gradient_optimizer import validate_compression
+
 from src.federated.model_protocol import (
     encode_state_dict,
     decode_state_dict
@@ -15,7 +17,20 @@ class DockerWorkerRunner:
     through standard input and standard output.
     """
 
-    def __init__(self, compose_file="compose.yaml", timeout=600):
+    def __init__(
+        self,
+        compose_file="compose.yaml",
+        timeout=600,
+        quantization_bits=None,
+        keep_ratio=1.0
+    ):
+        validate_compression(
+            quantization_bits, keep_ratio
+        )
+
+        self.quantization_bits = quantization_bits
+        self.keep_ratio = keep_ratio
+
         self.compose_file = compose_file
         self.timeout = timeout
 
@@ -48,6 +63,13 @@ class DockerWorkerRunner:
             request["public_context"] = base64.b64encode(
                 public_context
             ).decode("ascii")
+
+        if (
+            self.quantization_bits is not None
+            or self.keep_ratio < 1.0
+        ):
+            request["quantization_bits"] = self.quantization_bits
+            request["keep_ratio"] = self.keep_ratio
 
         command = [
             "docker", "compose",
