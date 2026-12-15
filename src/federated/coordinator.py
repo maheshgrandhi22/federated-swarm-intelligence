@@ -1,4 +1,5 @@
-﻿import copy
+﻿from src.security.isolated_key_owner import ProcessIsolatedKeyOwner
+import copy
 
 from src.clients.edge_client import EdgeClient
 from src.clients.data_generator import generate_non_iid_data
@@ -46,7 +47,10 @@ class FederatedCoordinator:
 
         self.encrypted_aggregator = (
             EncryptedFederatedAveraging()
-            if aggregation_mode == "encrypted"
+            if (
+                aggregation_mode == "encrypted"
+                and execution_backend == "in_process"
+            )
             else None
         )
 
@@ -57,6 +61,26 @@ class FederatedCoordinator:
         )
 
     def run_round(self, round_number, epochs=3):
+        if (
+            self.aggregation_mode == "encrypted"
+            and self.execution_backend == "docker"
+        ):
+            with ProcessIsolatedKeyOwner() as key_owner:
+                aggregator = EncryptedFederatedAveraging(
+                    key_owner=key_owner
+                )
+
+                return self._run_round(
+                    round_number, epochs, aggregator
+                )
+
+        return self._run_round(
+            round_number, epochs, self.encrypted_aggregator
+        )
+
+    def _run_round(
+        self, round_number, epochs, encrypted_aggregator
+    ):
         client_models = []
         sample_counts = []
         training_results = []
@@ -75,7 +99,7 @@ class FederatedCoordinator:
                         client_index=index,
                         global_state=global_weights,
                         epochs=epochs,
-                        public_context=self.encrypted_aggregator.key_owner.export_public_context()
+                        public_context=encrypted_aggregator.key_owner.export_public_context()
                     )
 
                     encrypted_updates.append(
@@ -132,14 +156,14 @@ class FederatedCoordinator:
             self.aggregation_mode == "encrypted"
             and self.execution_backend == "docker"
         ):
-            global_weights = self.encrypted_aggregator.aggregate_ciphertexts(
+            global_weights = encrypted_aggregator.aggregate_ciphertexts(
                 encrypted_updates,
                 sample_counts,
                 global_weights
             )
 
         elif self.aggregation_mode == "encrypted":
-            global_weights = self.encrypted_aggregator.aggregate(
+            global_weights = encrypted_aggregator.aggregate(
                 client_models, sample_counts
             )
         else:

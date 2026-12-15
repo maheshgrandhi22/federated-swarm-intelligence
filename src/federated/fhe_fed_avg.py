@@ -20,8 +20,10 @@ class EncryptedFederatedAveraging:
     This is component-level separation within one Python process.
     """
 
-    def __init__(self):
-        self.key_owner = FHEKeyOwner()
+    def __init__(self, key_owner=None):
+        self.key_owner = (
+            key_owner if key_owner is not None else FHEKeyOwner()
+        )
 
         public_context = self.key_owner.export_public_context()
 
